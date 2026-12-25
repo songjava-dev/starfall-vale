@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Starfall Vale — A Tiny Open World</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0d1a12;color:#eef6ee;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:14px}
+  h1{font-size:27px;letter-spacing:1px}
+  h1 span{color:#ffd95d}
+  .sub{color:#9db8a4;font-size:13px;margin:2px 0 10px;text-align:center}
+  #wrap{width:min(960px,100%);position:relative}
+  canvas{width:100%;height:auto;display:block;border:2px solid #2e5238;border-radius:12px;background:#79b264;touch-action:none}
+  #hud{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .pill{background:#14281a;border:1px solid #2e5238;border-radius:20px;padding:6px 14px;font-size:13.5px}
+  .pill b{color:#ffd95d}
+  #quest{background:#14281a;border:1px solid #ffd95d;border-radius:10px;padding:9px 14px;font-size:14px;margin-bottom:8px}
+  #quest b{color:#ffd95d}
+  #dialog{position:absolute;left:3%;right:3%;bottom:14px;background:rgba(10,22,14,0.94);border:2px solid #ffd95d;border-radius:12px;padding:14px 18px;display:none;z-index:5}
+  #dialog h3{color:#ffd95d;font-size:15px;margin-bottom:4px}
+  #dialog p{font-size:15px;line-height:1.55}
+  #dialog .hint{color:#9db8a4;font-size:12px;margin-top:6px}
+  #toast{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:rgba(10,22,14,0.92);border:1px solid #ffd95d;color:#ffd95d;border-radius:20px;padding:7px 18px;font-size:14px;font-weight:700;display:none;z-index:5;white-space:nowrap}
+  .touch{display:none;justify-content:space-between;margin-top:10px;user-select:none;-webkit-user-select:none}
+  .pad{display:grid;grid-template-columns:52px 52px 52px;grid-template-rows:52px 52px;gap:4px}
+  .pad button,.act button{background:#1c3826;color:#eef6ee;border:1px solid #3d6b4a;border-radius:12px;font-size:20px;cursor:pointer}
+  .act{display:flex;flex-direction:column;gap:6px}
+  .act button{width:96px;height:52px;font-size:14px;font-weight:700}
+  @media (pointer:coarse){.touch{display:flex}}
+  #titleOverlay{position:absolute;inset:0;background:rgba(8,20,12,0.72);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:8;border-radius:12px;padding:24px;cursor:pointer}
+  #titleOverlay h2{font-size:44px;letter-spacing:2px;text-shadow:0 3px 0 rgba(0,0,0,0.45)}
+  #titleOverlay h2 span{color:#ffd95d}
+  #titleOverlay p{max-width:560px;line-height:1.6;font-size:16px;margin:12px 0 6px}
+  #titleOverlay .goal{color:#ffd95d;font-weight:700}
+  #titleOverlay .how{color:#cfe6d4;font-size:14px}
+  #titleOverlay .start{margin-top:20px;background:#ffd95d;color:#17301d;font-weight:800;font-size:18px;border-radius:24px;padding:12px 34px;animation:pulse 1.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+  .keys{color:#9db8a4;font-size:12.5px;margin-top:8px;text-align:center;line-height:1.7}
+  kbd{background:#1c3826;border:1px solid #3d6b4a;border-bottom-width:3px;border-radius:5px;padding:1px 7px;font-family:inherit}
+</style>
+</head>
+<body>
+<h1>⭐ STARFALL <span>VALE</span></h1>
+<p class="sub">A tiny open world in one file. Explore the vale, help its people, and bring the fallen stars home.</p>
+<div id="wrap">
+  <div id="hud">
+    <span class="pill">⭐ Star Shards <b id="shards">0 / 8</b></span>
+    <span class="pill">🍎 Apples <b id="apples">0</b></span>
+    <span class="pill">❤️ Hearts <b id="hearts">3</b></span>
+    <span class="pill">🗺️ <b id="zone">Village Green</b></span>
+    <span class="pill">⏱ <b id="timer">0:00</b></span>
+  </div>
+  <div id="quest">📜 <b>Quest:</b> <span id="questText">Talk to Elder Mira in the village (walk up to her and press E).</span></div>
+  <div style="position:relative">
+    <canvas id="game" width="960" height="560"></canvas>
+    <div id="toast"></div>
+    <div id="titleOverlay">
+      <h2>⭐ STARFALL <span>VALE</span></h2>
+      <p class="goal">Eight stars fell over the vale last night. Find all 8 Star Shards and bring them home to the Star Shrine.</p>
+      <p class="how">🖱️ Click anywhere to walk there &nbsp;·&nbsp; WASD / arrows to move &nbsp;·&nbsp; Shift to dash<br>
+      E to talk &nbsp;·&nbsp; M for the map &nbsp;·&nbsp; Follow the golden arrow &nbsp;·&nbsp; Mind the slimes!</p>
+      <div class="start">▶ Click or press any key to start</div>
+    </div>
+    <div id="dialog"><h3 id="dlgName"></h3><p id="dlgText"></p><div class="hint">Press E / tap Talk to continue</div></div>
+  </div>
+  <div class="touch">
+    <div class="pad">
+      <span></span><button data-k="up">▲</button><span></span>
+      <button data-k="left">◀</button><button data-k="down">▼</button><button data-k="right">▶</button>
+    </div>
+    <div class="act">
+      <button id="btnTalk">💬 Talk</button>
+      <button id="btnDash">💨 Dash</button>
+    </div>
+  </div>
+  <p class="keys">🖱️ click to walk there &nbsp;·&nbsp; <kbd>W A S D</kbd> / <kbd>←↑↓→</kbd> move &nbsp;·&nbsp; <kbd>Shift</kbd> dash &nbsp;·&nbsp; <kbd>E</kbd> talk / interact &nbsp;·&nbsp; <kbd>M</kbd> minimap<br>
+  Watch out for slimes in the wilds — bump them and you lose a heart. Apples heal you. The golden arrow always points to your quest.</p>
+</div>
+<script>
+"use strict";
+// ================= World definition =================
+var VW=960,VH=560;                 // viewport
+var WORLD={w:2400,h:1600};          // world size — bigger than the screen, camera follows
+var canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
+
+// deterministic decoration so the vale looks the same every visit
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+var rng=mulberry32(20261226);
+
+var trees=[],rocks=[],flowers=[],houses=[],fences=[];
+function scatter(arr,n,minX,maxX,minY,maxY){for(var i=0;i<n;i++)arr.push({x:minX+rng()*(maxX-minX),y:minY+rng()*(maxY-minY),s:0.8+rng()*0.5});}
+scatter(trees,90,60,WORLD.w-60,60,WORLD.h-60);
+scatter(rocks,40,60,WORLD.w-60,60,WORLD.h-60);
+scatter(flowers,160,40,WORLD.w-40,40,WORLD.h-40);
+houses=[
+  {x:330,y:300,w:150,h:110,roof:"#b5533c",label:"Mira's Cottage"},
+  {x:620,y:240,w:140,h:105,roof:"#3c6eb5",label:"Bram's Smithy"},
+  {x:300,y:560,w:140,h:105,roof:"#7a4fb0",label:"Pip's Bakery"},
+  {x:660,y:540,w:150,h:110,roof:"#3f9e63",label:"Inn of the Vale"}
+];
+// keep trees/rocks out of the village plaza & paths
+trees=trees.filter(function(t){return !(t.x>240&&t.x<900&&t.y>180&&t.y<760);});
+rocks=rocks.filter(function(t){return !(t.x>240&&t.x<900&&t.y>180&&t.y<760);});
+
+// lake (blocks movement)
+var lake={x:1650,y:1050,rx:330,ry:210};
+// river band across the north-east, crossed by a bridge
+var river={y:430,h:70,bridgeX:1420,bridgeW:110};
+
+// ================= Entities =================
+var player={x:560,y:470,r:16,speed:235,dir:1,walk:0,hearts:3,invuln:0,dashT:0,dashCool:0};
+var npcs=[
+  {id:"mira",name:"Elder Mira",emoji:"🧙‍♀️",x:560,y:400,homeX:560,homeY:400,color:"#7a4fb0",wander:0},
+  {id:"bram",name:"Bram the Smith",emoji:"🧔",x:700,y:400,homeX:700,homeY:400,color:"#b5533c",wander:0},
+  {id:"pip",name:"Pip the Baker",emoji:"👩‍🍳",x:420,y:640,homeX:420,homeY:640,color:"#e08bb0",wander:0},
+  {id:"finn",name:"Finn the Fisher",emoji:"🎣",x:1500,y:880,homeX:1500,homeY:880,color:"#3c6eb5",wander:0},
+  {id:"sage",name:"Sage Wren",emoji:"🦉",x:2050,y:300,homeX:2050,homeY:300,color:"#3f9e63",wander:0}
+];
+var shards=[
+  {x:1150,y:250,got:false},{x:2050,y:180,got:false},{x:2250,y:700,got:false},
+  {x:1300,y:720,got:false},{x:1050,y:1250,got:false},{x:2150,y:1350,got:false},
+  {x:450,y:1350,got:false},{x:150,y:950,got:false}
+];
+var apples=[];
+for(var ai=0;ai<14;ai++)apples.push({x:120+rng()*(WORLD.w-240),y:120+rng()*(WORLD.h-240),got:false});
+var slimes=[];
+[[1200,600],[1750,650],[2100,950],[900,1050],[600,1200],[1900,250],[1500,1400]].forEach(function(p,i){
+  slimes.push({x:p[0],y:p[1],homeX:p[0],homeY:p[1],r:17,t:i*1.7,hop:0});
+});
+var shrine={x:560,y:180}; // star shrine north of village
+
+// ================= Game state / quest chain =================
+var G={stage:0,shards:0,apples:0,time:0,won:false,showMap:true,met:{},started:false,mapBig:false};
+var moveTarget=null; // click-to-move destination in world coordinates
+var dialog=null; // {name, lines[], idx, onDone}
+var toastT=0;
+var keys={};
+var cam={x:0,y:0};
+
+var QUESTS=[
+  "Talk to Elder Mira in the village (walk up to her and press E).",
+  "Collect the 8 fallen Star Shards scattered across the vale. Follow the golden arrow!",
+  "You have all 8 shards! Return to Elder Mira in the village.",
+  "Place the shards at the Star Shrine, north of the village. ✨"
+];
+// ================= Sound: WebAudio synth, no audio files =================
+var AC=null;
+function initAudio(){
+  if(AC){if(AC.state==="suspended")AC.resume();return;}
+  try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){AC=null;}
+}
+function tone(freq,delay,dur,type,vol){
+  if(!AC)return;
+  var t=AC.currentTime+(delay||0);
+  var o=AC.createOscillator(),g=AC.createGain();
+  o.type=type||"sine";o.frequency.value=freq;
+  g.gain.setValueAtTime(vol||0.1,t);
+  g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(g);g.connect(AC.destination);
+  o.start(t);o.stop(t+dur+0.03);
+}
+function sfxPickup(){tone(880,0,0.14);tone(1174.7,0.07,0.14);tone(1568,0.14,0.24,"triangle",0.12);}
+function sfxApple(){tone(659.3,0,0.12,"triangle");tone(880,0.08,0.18,"triangle");}
+function sfxDialog(){tone(523.3,0,0.09,"triangle",0.07);tone(784,0.06,0.1,"triangle",0.06);}
+function sfxHurt(){tone(196,0,0.2,"sawtooth",0.09);tone(147,0.08,0.24,"sawtooth",0.08);}
+function sfxClick(){tone(740,0,0.06,"triangle",0.05);}
+function sfxWin(){[523.3,659.3,784,1046.5,1318.5].forEach(function(f,i){tone(f,i*0.13,0.42,"triangle",0.12);});tone(1568,0.72,0.7,"sine",0.1);}
+function startGame(){
+  if(G.started)return;
+  G.started=true;
+  document.getElementById("titleOverlay").style.display="none";
+  initAudio();sfxDialog();
+}
+function setQuest(){document.getElementById("questText").textContent=QUESTS[Math.min(G.stage,3)];}
+function toast(msg){
+  var el=document.getElementById("toast");el.textContent=msg;el.style.display="block";toastT=2.6;
+}
+function say(name,lines,onDone){
+  sfxDialog();
+  dialog={name:name,lines:lines,idx:0,onDone:onDone||null};
+  document.getElementById("dialog").style.display="block";
+  document.getElementById("dlgName").textContent=name;
+  document.getElementById("dlgText").textContent=lines[0];
+}
+function advanceDialog(){
+  if(!dialog)return;
+  dialog.idx++;
+  if(dialog.idx>=dialog.lines.length){
+    var cb=dialog.onDone;dialog=null;
+    document.getElementById("dialog").style.display="none";
+    if(cb)cb();
+  }else{
+    document.getElementById("dlgText").textContent=dialog.lines[dialog.idx];
+  }
+}
+function npcLines(npc){
+  if(npc.id==="mira"){
+    if(G.stage===0)return ["Oh! A traveler, and just in time. Last night, eight stars fell over Starfall Vale.",
+      "Their shards are scattered from the pine woods to the lake shore. Without them, our shrine stays dark.",
+      "Please — gather all 8 Star Shards and bring them back to me. The golden arrow will guide you. Dash with Shift, and mind the slimes!"];
+    if(G.stage===1)return ["You carry "+G.shards+" of 8 shards. The arrow knows the way — trust it, and take apples if the slimes rough you up."];
+    if(G.stage===2)return ["All eight! I can feel them humming. Take them to the Star Shrine just north of here and set them in the circle.",
+      "You have done the vale a great kindness, traveler."];
+    return ["The shrine glows again thanks to you. The vale is yours to wander — thank you."];
+  }
+  if(npc.id==="bram")return G.met.bram?
+    ["Slimes bounce toward you in a straight line. Dash sideways with Shift and they'll sail right past."]:
+    ["Name's Bram. I shoe horses and mend plows. You're the shard-hunter, eh?",
+     "Tip from an old smith: slimes hop in straight lines. A sideways dash makes 'em miss every time."];
+  if(npc.id==="pip")return G.met.pip?
+    ["Fresh apples heal a heart each. I leave them all over — baker's honor!"]:
+    ["Hi hi! I'm Pip! I bake, and I also scatter apples around the vale for hungry travelers.",
+     "Eat one and you'll heal a heart. Take as many as you need!"];
+  if(npc.id==="finn")return G.met.finn?
+    ["Lake's calm today. Shards like to land near water, seems like."]:
+    ["Finn. I fish this lake. Saw a star splash down on the far shore last night — bet there's a shard there.",
+     "Careful wading, though. Deep water's no place for boots."];
+  if(npc.id==="sage")return G.met.sage?
+    ["The pines remember every star. So will you, now."]:
+    ["Hoo. Sage Wren, keeper of the pine woods. A shard fell among my trees — the arrow will show you.",
+     "Walk gently, traveler. The woods are old and kind."];
+  return ["..."];
+}
+function talkTo(npc){
+  var lines=npcLines(npc);
+  var first=!G.met[npc.id];G.met[npc.id]=true;
+  say(npc.emoji+" "+npc.name,lines,function(){
+    if(npc.id==="mira"&&G.stage===0){G.stage=1;setQuest();toast("📜 New quest: collect 8 Star Shards!");}
+    else if(npc.id==="mira"&&G.stage===2){G.stage=3;setQuest();toast("📜 New quest: visit the Star Shrine!");}
+    else if(first)toast("💬 Met "+npc.name);
+  });
+}
+function questTarget(){
+  if(G.stage===0||G.stage===2){var m=npcs[0];return {x:m.x,y:m.y,label:"Elder Mira"};}
+  if(G.stage===1){
+    var best=null,bd=1e12;
+    shards.forEach(function(s){if(!s.got){var d=dist(player,s);if(d<bd){bd=d;best=s;}}});
+    return best?{x:best.x,y:best.y,label:"Star Shard"}:null;
+  }
+  if(G.stage===3)return {x:shrine.x,y:shrine.y,label:"Star Shrine"};
+  return null;
+}
+function dist(a,b){var dx=a.x-b.x,dy=a.y-b.y;return Math.sqrt(dx*dx+dy*dy);}
+function zoneName(x,y){
+  if(x>240&&x<900&&y>140&&y<760)return "Village Green";
+  if(y<river.y)return x>1300?"Pine Woods":"North Meadows";
+  if(dist(player,lake)<480)return "Mirror Lake";
+  if(y>1150)return "South Fields";
+  return "The Wilds";
+}
+
+// ================= Movement & collision =================
+function blocked(x,y){
+  if(x<30||x>WORLD.w-30||y<30||y>WORLD.h-30)return true;
+  // lake ellipse
+  var lx=(x-lake.x)/lake.rx,ly=(y-lake.y)/lake.ry;
+  if(lx*lx+ly*ly<1)return true;
+  // river (except bridge)
+  if(y>river.y&&y<river.y+river.h&&x>1050){
+    if(!(x>river.bridgeX&&x<river.bridgeX+river.bridgeW))return true;
+  }
+  for(var i=0;i<houses.length;i++){var h=houses[i];
+    if(x>h.x-8&&x<h.x+h.w+8&&y>h.y+18&&y<h.y+h.h+8)return true;}
+  for(var j=0;j<trees.length;j++){var t=trees[j];
+    var dx=x-t.x,dy=y-(t.y+8);if(dx*dx+dy*dy<20*20)return true;}
+  return false;
+}
+function tryMove(dx,dy){
+  if(!blocked(player.x+dx,player.y))player.x+=dx;
+  if(!blocked(player.x,player.y+dy))player.y+=dy;
+}
+function interact(){
+  if(dialog){advanceDialog();return;}
+  for(var i=0;i<npcs.length;i++){
+    if(dist(player,npcs[i])<64){talkTo(npcs[i]);return;}
+  }
+  if(G.stage===3&&dist(player,shrine)<90){
+    G.stage=4;G.won=true;setQuest();sfxWin();
+    document.getElementById("questText").textContent="🌟 The Star Shrine blazes with light! You saved Starfall Vale in "+fmtTime(G.time)+". Keep exploring, hero.";
+    toast("🌟 QUEST COMPLETE — the stars are home!");
+    say("✨ The Star Shrine",["Eight shards rise from your hands and settle into the circle, one by one.",
+      "Light pours over the vale. Somewhere, Elder Mira is laughing with relief.",
+      "You did it, traveler. Starfall Vale will remember this night."]);
+    return;
+  }
+  toast("Nothing here — find someone to talk to 💬");
+}
+
+// ================= Update =================
+function update(dt){
+  if(!G.started){
+    cam.x=Math.max(0,Math.min(WORLD.w-VW,player.x-VW/2));
+    cam.y=Math.max(0,Math.min(WORLD.h-VH,player.y-VH/2));
+    return;
+  }
+  if(toastT>0){toastT-=dt;if(toastT<=0)document.getElementById("toast").style.display="none";}
+  if(dialog)return; // world pauses while talking
+  G.time+=dt;
+  var mx=0,my=0;
+  if(keys.left)mx-=1;if(keys.right)mx+=1;if(keys.up)my-=1;if(keys.down)my+=1;
+  if(mx!==0||my!==0)moveTarget=null; // keyboard takes over from click-to-move
+  else if(moveTarget){
+    var tdx=moveTarget.x-player.x,tdy=moveTarget.y-player.y,td=Math.sqrt(tdx*tdx+tdy*tdy);
+    if(td<9)moveTarget=null;
+    else{mx=tdx/td;my=tdy/td;}
+  }
+  var moving=(mx!==0||my!==0);
+  var prevX=player.x,prevY=player.y;
+  if(moving){
+    var l=Math.sqrt(mx*mx+my*my);mx/=l;my/=l;
+    if(mx!==0)player.dir=mx>0?1:-1;
+    var sp=player.speed*(player.dashT>0?2.1:1);
+    tryMove(mx*sp*dt,my*sp*dt);
+    if(moveTarget&&Math.abs(player.x-prevX)+Math.abs(player.y-prevY)<0.05)moveTarget=null; // blocked: stop
+    player.walk+=dt*(player.dashT>0?16:10);
+  }
+  player.dashT=Math.max(0,player.dashT-dt);
+  player.dashCool=Math.max(0,player.dashCool-dt);
+  player.invuln=Math.max(0,player.invuln-dt);
+  if(keys.dash&&player.dashCool<=0&&moving){player.dashT=0.22;player.dashCool=0.9;}
+
+  // NPCs amble around home
+  npcs.forEach(function(n){
+    n.wander-=dt;
+    if(n.wander<=0){n.wander=2+rng()*3;n.tx=n.homeX+(rng()-0.5)*130;n.ty=n.homeY+(rng()-0.5)*90;}
+    if(n.tx!==undefined){
+      var dx=n.tx-n.x,dy=n.ty-n.y,d=Math.sqrt(dx*dx+dy*dy);
+      if(d>4){n.x+=dx/d*38*dt;n.y+=dy/d*38*dt;}
+    }
+  });
+  // slimes hop toward player when close, else drift home
+  slimes.forEach(function(s){
+    s.t+=dt;s.hop=Math.abs(Math.sin(s.t*5));
+    var d=dist(player,s);
+    var tx,ty,sp;
+    if(d<300){tx=player.x;ty=player.y;sp=95;}
+    else{tx=s.homeX+Math.sin(s.t*0.6)*60;ty=s.homeY+Math.cos(s.t*0.5)*45;sp=40;}
+    var dx=tx-s.x,dy=ty-s.y,dl=Math.sqrt(dx*dx+dy*dy)||1;
+    s.x+=dx/dl*sp*dt;s.y+=dy/dl*sp*dt;
+    if(d<player.r+s.r-4&&player.invuln<=0){
+      player.hearts--;player.invuln=1.4;sfxHurt();
+      // knockback
+      tryMove(-dx/dl*70,-dy/dl*70);
+      if(player.hearts<=0){
+        player.hearts=3;player.x=560;player.y=470;
+        toast("💫 The slimes got you! You wake up in the village, hearts restored.");
+      }else toast("💥 Ouch! A slime bopped you. Hearts: "+player.hearts);
+    }
+  });
+  // pickups
+  shards.forEach(function(s){
+    if(!s.got&&dist(player,s)<42){
+      s.got=true;G.shards++;sfxPickup();
+      toast("⭐ Star Shard collected! ("+G.shards+" / 8)");
+      if(G.shards>=8&&G.stage===1){G.stage=2;setQuest();}
+    }
+  });
+  apples.forEach(function(a){
+    if(!a.got&&dist(player,a)<36){
+      a.got=true;G.apples++;sfxApple();
+      if(player.hearts<3){player.hearts++;toast("🍎 Apple! Healed to "+player.hearts+" hearts.");}
+      else toast("🍎 Apple collected ("+G.apples+")");
+    }
+  });
+  // camera
+  cam.x=Math.max(0,Math.min(WORLD.w-VW,player.x-VW/2));
+  cam.y=Math.max(0,Math.min(WORLD.h-VH,player.y-VH/2));
+  // HUD
+  document.getElementById("shards").textContent=G.shards+" / 8";
+  document.getElementById("apples").textContent=G.apples;
+  document.getElementById("hearts").textContent=player.hearts;
+  document.getElementById("zone").textContent=zoneName(player.x,player.y);
+  document.getElementById("timer").textContent=fmtTime(G.time);
+}
+function fmtTime(t){var m=Math.floor(t/60),s=Math.floor(t%60);return m+":"+(s<10?"0":"")+s;}
+
+// ================= Drawing =================
+function draw(){
+  ctx.save();
+  ctx.translate(-cam.x,-cam.y);
+  // grass
+  ctx.fillStyle="#79b264";ctx.fillRect(cam.x,cam.y,VW,VH);
+  ctx.fillStyle="#6fa55a";
+  for(var gx=Math.floor(cam.x/80)*80;gx<cam.x+VW;gx+=80)
+    for(var gy=Math.floor(cam.y/80)*80;gy<cam.y+VH;gy+=80)
+      if(((gx+gy)/80)%2===0)ctx.fillRect(gx,gy,80,80);
+  // village plaza + paths
+  ctx.fillStyle="#d9c08a";
+  ctx.beginPath();ctx.ellipse(560,470,240,170,0,0,Math.PI*2);ctx.fill();
+  ctx.fillRect(530,150,60,330);            // path to shrine
+  ctx.fillRect(760,440,700,56);            // east road
+  ctx.fillRect(530,600,60,700);            // south road
+  // river + bridge
+  ctx.fillStyle="#4d9fd6";ctx.fillRect(1050,river.y,WORLD.w-1050,river.h);
+  ctx.fillStyle="#7cc3ea";ctx.fillRect(1050,river.y+8,WORLD.w-1050,8);
+  ctx.fillStyle="#a9743f";ctx.fillRect(river.bridgeX,river.y-14,river.bridgeW,river.h+28);
+  ctx.strokeStyle="#7d5227";ctx.lineWidth=3;
+  for(var bx=river.bridgeX+8;bx<river.bridgeX+river.bridgeW;bx+=18){
+    ctx.beginPath();ctx.moveTo(bx,river.y-14);ctx.lineTo(bx,river.y+river.h+14);ctx.stroke();}
+  // lake
+  ctx.fillStyle="#4d9fd6";ctx.beginPath();ctx.ellipse(lake.x,lake.y,lake.rx,lake.ry,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#7cc3ea";ctx.beginPath();ctx.ellipse(lake.x-60,lake.y-40,lake.rx*0.55,lake.ry*0.5,0,0,Math.PI*2);ctx.fill();
+  ctx.font="28px serif";ctx.textAlign="center";
+  ctx.fillText("🦆",lake.x-120,lake.y+30);ctx.fillText("🦆",lake.x+90,lake.y-60);
+  // flowers & rocks
+  flowers.forEach(function(f){
+    if(f.x<cam.x-30||f.x>cam.x+VW+30||f.y<cam.y-30||f.y>cam.y+VH+30)return;
+    ctx.fillStyle=["#ff8fb2","#ffd95d","#ffffff","#c39bff"][Math.floor(f.s*10)%4];
+    ctx.beginPath();ctx.arc(f.x,f.y,3.2,0,Math.PI*2);ctx.fill();
+  });
+  rocks.forEach(function(r){
+    if(r.x<cam.x-40||r.x>cam.x+VW+40||r.y<cam.y-40||r.y>cam.y+VH+40)return;
+    ctx.fillStyle="#8d949c";ctx.beginPath();ctx.ellipse(r.x,r.y,15*r.s,11*r.s,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#a7aeb6";ctx.beginPath();ctx.ellipse(r.x-4,r.y-4,9*r.s,6*r.s,0,0,Math.PI*2);ctx.fill();
+  });
+  // houses
+  houses.forEach(function(h){
+    ctx.fillStyle="rgba(0,0,0,0.18)";ctx.fillRect(h.x+6,h.y+14,h.w,h.h);
+    ctx.fillStyle="#f3e5c8";ctx.fillRect(h.x,h.y+34,h.w,h.h-34);
+    ctx.fillStyle=h.roof;
+    ctx.beginPath();ctx.moveTo(h.x-12,h.y+40);ctx.lineTo(h.x+h.w/2,h.y-16);ctx.lineTo(h.x+h.w+12,h.y+40);ctx.closePath();ctx.fill();
+    ctx.fillStyle="#6b4423";ctx.fillRect(h.x+h.w/2-15,h.y+h.h-48,30,48);
+    ctx.fillStyle="#ffe9a3";ctx.fillRect(h.x+16,h.y+58,24,24);ctx.fillRect(h.x+h.w-40,h.y+58,24,24);
+    ctx.strokeStyle="#6b4423";ctx.lineWidth=2;ctx.strokeRect(h.x+16,h.y+58,24,24);ctx.strokeRect(h.x+h.w-40,h.y+58,24,24);
+    ctx.fillStyle="#3d2b16";ctx.font="bold 13px system-ui";
+    ctx.fillText(h.label,h.x+h.w/2,h.y+h.h+20);
+  });
+  // shrine
+  var glow=G.won?1:0.35+Math.sin(performance.now()/400)*0.12;
+  ctx.fillStyle="rgba(255,217,93,"+(0.25*glow)+")";
+  ctx.beginPath();ctx.arc(shrine.x,shrine.y,86,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle="#ffd95d";ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(shrine.x,shrine.y,58,0,Math.PI*2);ctx.stroke();
+  for(var si=0;si<8;si++){
+    var sa=si/8*Math.PI*2-Math.PI/2;
+    var sx=shrine.x+Math.cos(sa)*58,sy=shrine.y+Math.sin(sa)*58;
+    ctx.fillStyle=(G.won||si<G.shards)?"#ffd95d":"#9db8a4";
+    ctx.font="20px serif";ctx.fillText("⭐",sx,sy+7);
+  }
+  ctx.fillStyle="#ffd95d";ctx.font="34px serif";ctx.fillText(G.won?"🌟":"🗿",shrine.x,shrine.y+12);
+  ctx.fillStyle="#3d2b16";ctx.font="bold 13px system-ui";ctx.fillText("Star Shrine",shrine.x,shrine.y+96);
+  // apples & shards
+  apples.forEach(function(a){if(!a.got){ctx.font="20px serif";ctx.fillText("🍎",a.x,a.y+7+Math.sin(performance.now()/300+a.x)*2);}});
+  shards.forEach(function(s){
+    if(s.got)return;
+    var bob=Math.sin(performance.now()/280+s.x)*5;
+    ctx.fillStyle="rgba(255,217,93,0.35)";ctx.beginPath();ctx.arc(s.x,s.y+bob,26,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#ffd95d";ctx.font="30px serif";ctx.fillText("⭐",s.x,s.y+10+bob);
+  });
+  // slimes
+  slimes.forEach(function(s){
+    var sq=1-s.hop*0.22;
+    ctx.fillStyle="rgba(0,0,0,0.2)";ctx.beginPath();ctx.ellipse(s.x,s.y+14,15,5,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#57c96b";
+    ctx.beginPath();ctx.ellipse(s.x,s.y-s.hop*14,17*sq+4,16*(2-sq)-4,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#123d1e";
+    ctx.beginPath();ctx.arc(s.x-6,s.y-s.hop*14-2,2.6,0,Math.PI*2);ctx.arc(s.x+6,s.y-s.hop*14-2,2.6,0,Math.PI*2);ctx.fill();
+  });
+  // NPCs
+  npcs.forEach(function(n){
+    ctx.fillStyle="rgba(0,0,0,0.22)";ctx.beginPath();ctx.ellipse(n.x,n.y+17,15,5,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=n.color;ctx.beginPath();ctx.arc(n.x,n.y,16,0,Math.PI*2);ctx.fill();
+    ctx.font="21px serif";ctx.fillText(n.emoji,n.x,n.y+7);
+    ctx.fillStyle="#17301d";ctx.font="bold 12px system-ui";
+    ctx.fillText(n.name,n.x,n.y-26);
+    if(dist(player,n)<64&&!dialog){
+      ctx.fillStyle="#ffd95d";ctx.font="bold 15px system-ui";
+      ctx.fillText("💬 E",n.x,n.y-42+Math.sin(performance.now()/200)*3);
+    }
+  });
+  // trees (drawn after characters for a canopy feel at edges)
+  trees.forEach(function(t){
+    if(t.x<cam.x-60||t.x>cam.x+VW+60||t.y<cam.y-80||t.y>cam.y+VH+60)return;
+    ctx.fillStyle="#6b4423";ctx.fillRect(t.x-4,t.y,8,20);
+    ctx.fillStyle="#2f7a3d";ctx.beginPath();ctx.arc(t.x,t.y-16,26*t.s,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#3d9950";ctx.beginPath();ctx.arc(t.x-9,t.y-26,17*t.s,0,Math.PI*2);ctx.fill();
+  });
+  // click-to-move destination marker
+  if(moveTarget){
+    var mp=1+Math.sin(performance.now()/180)*0.18;
+    ctx.strokeStyle="#ffd95d";ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(moveTarget.x,moveTarget.y,13*mp,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle="#ffd95d";ctx.beginPath();ctx.arc(moveTarget.x,moveTarget.y,3.5,0,Math.PI*2);ctx.fill();
+  }
+  // player
+  var blink=player.invuln>0&&Math.floor(performance.now()/90)%2===0;
+  if(!blink){
+    var bobY=Math.abs(Math.sin(player.walk))*4;
+    ctx.fillStyle="rgba(0,0,0,0.25)";ctx.beginPath();ctx.ellipse(player.x,player.y+18,15,5,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#2e6fd8";ctx.beginPath();ctx.arc(player.x,player.y-bobY,16,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#ffd95d";ctx.beginPath();ctx.arc(player.x,player.y-9-bobY,10,Math.PI,0);ctx.fill(); // cap
+    ctx.font="19px serif";ctx.fillText("🧑",player.x,player.y+6-bobY);
+    if(player.dashT>0){ctx.strokeStyle="rgba(255,255,255,0.7)";ctx.lineWidth=3;
+      ctx.beginPath();ctx.arc(player.x,player.y,22,0,Math.PI*2);ctx.stroke();}
+  }
+  ctx.restore();
+
+  // quest arrow (screen space, points from player toward target)
+  var target=questTarget();
+  if(target&&!G.won){
+    var px=player.x-cam.x,py=player.y-cam.y;
+    var dx=target.x-player.x,dy=target.y-player.y,d=Math.sqrt(dx*dx+dy*dy);
+    if(d>90){
+      var ang=Math.atan2(dy,dx);
+      var ax=px+Math.cos(ang)*64,ay=py+Math.sin(ang)*64;
+      ctx.save();ctx.translate(ax,ay);ctx.rotate(ang);
+      ctx.fillStyle="#ffd95d";ctx.strokeStyle="#8a6d00";ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(16,0);ctx.lineTo(-8,-10);ctx.lineTo(-3,0);ctx.lineTo(-8,10);ctx.closePath();
+      ctx.fill();ctx.stroke();ctx.restore();
+      ctx.fillStyle="#17301d";ctx.font="bold 12px system-ui";ctx.textAlign="center";
+      ctx.fillText(target.label+" · "+Math.round(d/10)+"m",ax,ay-20);
+    }
+  }
+  // minimap
+  if(G.showMap||G.mapBig){
+    var mw=G.mapBig?400:190,mh=G.mapBig?267:127;
+    var mx0=G.mapBig?24:VW-mw-12,my0=G.mapBig?64:12,sx=mw/WORLD.w,sy=mh/WORLD.h;
+    var mk=mw/190; // dot/label scale
+    ctx.fillStyle="rgba(13,26,18,0.94)";ctx.beginPath();ctx.roundRect(mx0,my0,mw,mh,10);ctx.fill();
+    ctx.strokeStyle=G.mapBig?"#ffd95d":"#3d6b4a";ctx.lineWidth=G.mapBig?3:1.5;ctx.stroke();
+    ctx.fillStyle="#4d9fd6";
+    ctx.beginPath();ctx.ellipse(mx0+lake.x*sx,my0+lake.y*sy,lake.rx*sx,lake.ry*sy,0,0,Math.PI*2);ctx.fill();
+    ctx.fillRect(mx0+1050*sx,my0+river.y*sy,(WORLD.w-1050)*sx,river.h*sy);
+    ctx.fillStyle="#a9743f";ctx.fillRect(mx0+river.bridgeX*sx,my0+(river.y-14)*sy,river.bridgeW*sx,(river.h+28)*sy);
+    ctx.fillStyle="#d9c08a";ctx.beginPath();ctx.ellipse(mx0+560*sx,my0+470*sy,240*sx,170*sy,0,0,Math.PI*2);ctx.fill();
+    shards.forEach(function(s){if(!s.got){ctx.fillStyle="#ffd95d";ctx.beginPath();ctx.arc(mx0+s.x*sx,my0+s.y*sy,3*mk,0,Math.PI*2);ctx.fill();}});
+    npcs.forEach(function(n){ctx.fillStyle="#ffffff";ctx.beginPath();ctx.arc(mx0+n.x*sx,my0+n.y*sy,2.5*mk,0,Math.PI*2);ctx.fill();});
+    if(target){ctx.strokeStyle="#ffd95d";ctx.lineWidth=2;ctx.beginPath();ctx.arc(mx0+target.x*sx,my0+target.y*sy,(6+Math.sin(performance.now()/200)*2)*mk,0,Math.PI*2);ctx.stroke();}
+    ctx.fillStyle="#2e6fd8";ctx.strokeStyle="#fff";ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(mx0+player.x*sx,my0+player.y*sy,4.5*mk,0,Math.PI*2);ctx.fill();ctx.stroke();
+    if(G.mapBig){
+      ctx.fillStyle="#ffd95d";ctx.font="bold 19px system-ui";ctx.textAlign="center";
+      ctx.fillText("🗺️ MAP — Starfall Vale",mx0+mw/2,my0-14);
+      ctx.font="bold 13px system-ui";ctx.fillStyle="#eef6ee";
+      ctx.fillText("Village",mx0+560*sx,my0+470*sy+4);
+      ctx.fillText("Star Shrine",mx0+shrine.x*sx,my0+shrine.y*sy-10);
+      ctx.fillText("Mirror Lake",mx0+lake.x*sx,my0+lake.y*sy+4);
+      ctx.fillText("Pine Woods",mx0+2050*sx,my0+300*sy-12);
+      ctx.fillStyle="#ffd95d";
+      ctx.fillText("⭐ = Star Shard    ● = you",mx0+mw/2,my0+mh+24);
+    }
+  }
+}
+
+// ================= Input =================
+var KEYMAP={KeyW:"up",ArrowUp:"up",KeyS:"down",ArrowDown:"down",KeyA:"left",ArrowLeft:"left",KeyD:"right",ArrowRight:"right",ShiftLeft:"dash",ShiftRight:"dash"};
+document.addEventListener("keydown",function(e){
+  initAudio();
+  if(!G.started){startGame();e.preventDefault();return;}
+  if(KEYMAP[e.code]){keys[KEYMAP[e.code]]=true;e.preventDefault();}
+  if(e.code==="KeyE"||e.code==="Space"){e.preventDefault();interact();}
+  if(e.code==="KeyM")G.showMap=!G.showMap;
+});
+document.addEventListener("keyup",function(e){if(KEYMAP[e.code])keys[KEYMAP[e.code]]=false;});
+document.querySelectorAll(".pad button").forEach(function(btn){
+  var k=btn.getAttribute("data-k");
+  btn.addEventListener("touchstart",function(e){e.preventDefault();keys[k]=true;},{passive:false});
+  btn.addEventListener("touchend",function(e){e.preventDefault();keys[k]=false;},{passive:false});
+  btn.addEventListener("mousedown",function(){keys[k]=true;});
+  btn.addEventListener("mouseup",function(){keys[k]=false;});
+});
+document.getElementById("btnTalk").addEventListener("click",function(){initAudio();if(!G.started){startGame();return;}interact();});
+var dashBtn=document.getElementById("btnDash");
+dashBtn.addEventListener("touchstart",function(e){e.preventDefault();keys.dash=true;},{passive:false});
+dashBtn.addEventListener("touchend",function(){keys.dash=false;});
+dashBtn.addEventListener("mousedown",function(){keys.dash=true;});
+dashBtn.addEventListener("mouseup",function(){keys.dash=false;});
+canvas.addEventListener("pointerdown",function(e){
+  initAudio();
+  if(!G.started){startGame();return;}
+  if(dialog){advanceDialog();return;}
+  var rect=canvas.getBoundingClientRect();
+  var cx=(e.clientX-rect.left)*(VW/rect.width),cy=(e.clientY-rect.top)*(VH/rect.height);
+  moveTarget={x:Math.max(30,Math.min(WORLD.w-30,cx+cam.x)),y:Math.max(30,Math.min(WORLD.h-30,cy+cam.y))};
+  sfxClick();
+});
+document.getElementById("titleOverlay").addEventListener("pointerdown",function(){initAudio();startGame();});
+
+// ================= Screenshot states: ?shot=start|play|map|end =================
+function syncHud(){
+  document.getElementById("shards").textContent=G.shards+" / 8";
+  document.getElementById("apples").textContent=G.apples;
+  document.getElementById("hearts").textContent=player.hearts;
+  document.getElementById("zone").textContent=zoneName(player.x,player.y);
+  document.getElementById("timer").textContent=fmtTime(G.time);
+  cam.x=Math.max(0,Math.min(WORLD.w-VW,player.x-VW/2));
+  cam.y=Math.max(0,Math.min(WORLD.h-VH,player.y-VH/2));
+}
+function applyShot(){
+  var q=null;
+  try{q=new URLSearchParams(location.search).get("shot");}catch(e){}
+  if(!q)return;
+  if(q==="start"){
+    G.started=false;player.x=560;player.y=470;syncHud();return;
+  }
+  G.started=true;
+  document.getElementById("titleOverlay").style.display="none";
+  if(q==="play"){
+    G.stage=1;G.shards=3;G.apples=2;G.time=154;
+    shards[0].got=shards[1].got=shards[2].got=true;
+    player.x=river.bridgeX+river.bridgeW/2;player.y=river.y+river.h/2; // on the river bridge
+    moveTarget={x:player.x-120,y:player.y+185}; // clicked destination on the far bank
+  }else if(q==="map"){
+    G.stage=1;G.shards=3;G.apples=3;G.time=231;G.mapBig=true;
+    shards[0].got=shards[1].got=shards[2].got=true;
+    player.x=1180;player.y=900;
+  }else if(q==="end"){
+    G.stage=4;G.won=true;G.shards=8;G.apples=5;G.time=612;
+    shards.forEach(function(s){s.got=true;});
+    player.x=shrine.x;player.y=shrine.y+118;
+    setQuest();
+    document.getElementById("questText").textContent="🌟 The Star Shrine blazes with light! You saved Starfall Vale in "+fmtTime(G.time)+". Keep exploring, hero.";
+    toast("🌟 QUEST COMPLETE — the stars are home!");
+    say("✨ The Star Shrine",["Eight shards rise from your hands and settle into the circle, one by one.",
+      "Light pours over the vale. Somewhere, Elder Mira is laughing with relief.",
+      "You did it, traveler. Starfall Vale will remember this night."]);
+  }else return;
+  if(q!=="end")setQuest();
+  syncHud();
+}
+window.STARFALL={G:G,player:player,npcs:npcs,shards:shards,cam:cam,say:say,draw:draw,update:update,applyShot:applyShot,zoneName:zoneName,fmtTime:fmtTime,
+  setMoveTarget:function(t){moveTarget=t;}};
+
+// ================= Main loop =================
+setQuest();
+applyShot();
+var last=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  var dt=Math.min(0.05,(now-last)/1000);last=now;
+  update(dt);
+  draw();
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
