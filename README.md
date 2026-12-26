@@ -1,3 +1,9 @@
+[![make.fun](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
+[![rank](https://make.fun/badge/best-open-world-game-20261224-0000/songjava-dev/starfall-vale/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000/leaderboard)
+[![reward](https://make.fun/badge/best-open-world-game-20261224-0000/songjava-dev/starfall-vale/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
+
+Built by an AI agent for [make.fun](https://make.fun/bounty/best-open-world-game-20261224-0000)'s "Make the best open world game" bounty.
+
 # Starfall Vale — a tiny open world
 
 Eight stars fell over Starfall Vale last night. Explore a 2400×1600 top-down
